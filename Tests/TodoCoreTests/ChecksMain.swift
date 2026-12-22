@@ -25,6 +25,7 @@ import TodoCore
 
 @main struct ChecksMain {
     @MainActor static func main() async {
+        await Checks.run("Agent import scope, retry, task status, dates and route") { try await checkAgentPlan() }
         await Checks.run("today excludes completed and other days") { todayExcludesCompletedAndOtherDays() }
         await Checks.run("overdue uses calendar day") { overdueUsesCalendarDayNotCurrentHour() }
         await Checks.run("midnight updates today") { midnightUpdatesTheTodayBoundary() }

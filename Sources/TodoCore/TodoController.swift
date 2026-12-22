@@ -173,3 +173,32 @@ public enum ConnectionPhase { case disconnected, chooseAccount, ready, unavailab
         return latest
     }
 }
+
+@MainActor public extension TodoController {
+    /// Re-read the bound list before every explicit import, including retries after partial writes.
+    func importAgent(_ plan: AgentPlan, focus: FocusController) async throws {
+        guard focus.todo === self, phase == .ready, !busy, !isDirty else { throw AgentPlanError.changed }
+        let target = try service()
+        busy = true
+        notice = nil
+        defer { busy = false }
+        do {
+            let snapshot = try await target.load()
+            guard phase == .ready, calendarID == target.calendarID, !isDirty else { throw AgentPlanError.changed }
+            let missing = try plan.missing(in: snapshot)
+            let route = try focus.ensureAgentRoute()
+            let drafts = try missing.map { try $0.draft(route: route, today: now) }
+            for draft in drafts { _ = try target.add(draft) }
+            let check = try await target.load()
+            guard calendarID == target.calendarID, try plan.missing(in: check).isEmpty else { throw AgentPlanError.incomplete }
+            generation += 1
+            loading = false
+            tasks = check
+            errorMessage = nil
+            notice = "已核对 \(plan.lessons.count) 项学习任务，本次新增 \(drafts.count) 项。"
+        } catch {
+            if calendarID == target.calendarID { await refresh() }
+            throw error
+        }
+    }
+}

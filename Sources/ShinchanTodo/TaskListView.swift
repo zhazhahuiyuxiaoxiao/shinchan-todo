@@ -6,8 +6,10 @@ struct SidebarView: View {
     let demo: Bool
     let onReset: () -> Void
     let learningSelected: Bool
+    let agentSelected: Bool
     let onTaskView: (TaskView) -> Void
     let onLearning: () -> Void
+    let onAgent: () -> Void
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: 22) {
@@ -16,10 +18,10 @@ struct SidebarView: View {
                 Button { onTaskView(view) } label: {
                     HStack(spacing: 12) { Image(systemName: view.icon).frame(width: 20); Text(view.title); Spacer() }
                         .font(.system(size: 15, weight: .bold)).padding(12)
-                        .background((model.query.view == view && !learningSelected) ? Crayon.yellow : .clear, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke((model.query.view == view && !learningSelected) ? Crayon.ink : .clear, lineWidth: 1.5))
+                        .background((model.query.view == view && !learningSelected && !agentSelected) ? Crayon.yellow : .clear, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke((model.query.view == view && !learningSelected && !agentSelected) ? Crayon.ink : .clear, lineWidth: 1.5))
                         .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityAddTraits((model.query.view == view && !learningSelected) ? .isSelected : [])
+                }.buttonStyle(.plain).accessibilityAddTraits((model.query.view == view && !learningSelected && !agentSelected) ? .isSelected : [])
             }
             Button(action: onLearning) {
                 HStack(spacing: 12) { Image(systemName: "map").frame(width: 20); Text("学习路线"); Spacer() }
@@ -28,6 +30,18 @@ struct SidebarView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(learningSelected ? Crayon.ink : .clear, lineWidth: 1.5))
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityAddTraits(learningSelected ? .isSelected : [])
+            if AgentCatalog.available {
+                Button(action: onAgent) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "book.pages").frame(width: 20)
+                        Text("Agent 学习")
+                        Spacer()
+                    }.font(.system(size: 15, weight: .bold)).padding(12)
+                    .background(agentSelected ? Crayon.yellow : .clear, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(agentSelected ? Crayon.ink : .clear, lineWidth: 1.5))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(agentSelected ? .isSelected : [])
+            }
             VStack(alignment: .leading, spacing: 12) {
                 Text("一点点，也算进步").font(.system(size: 14, weight: .bold))
                 stat("全部", value: model.statistics.total); stat("未完成", value: model.statistics.pending)
@@ -51,6 +65,7 @@ struct TaskListView: View {
     @ObservedObject var model: TodoController
     @ObservedObject var focus: FocusController
     let onSelect: (TodoTask) -> Void
+    @State private var otherExpanded = false
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack { Text(model.query.view.title).font(.system(size: 23, weight: .black, design: .rounded)); Spacer(); if model.loading { ProgressView().controlSize(.small) } }
@@ -71,7 +86,24 @@ struct TaskListView: View {
                     Text(model.tasks.isEmpty ? "点击右上角新建任务。" : "调整搜索、状态或优先级筛选。").font(.system(size: 13)).foregroundStyle(Crayon.muted)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView { LazyVStack(spacing: 12) { ForEach(model.visibleTasks) { task in row(task) } }.padding(.vertical, 4).padding(.horizontal, 2) }
+                let visible = model.visibleTasks
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        if let plan = AgentCatalog.plan, model.query.view == .all,
+                           model.query.search.isEmpty, model.query.priority == nil, model.query.status == .all,
+                           visible.contains(where: plan.contains) {
+                            let other = visible.filter { !plan.contains($0) }
+                            if !other.isEmpty {
+                                DisclosureGroup("其他任务（\(other.count)）", isExpanded: $otherExpanded) {
+                                    ForEach(other) { row($0) }
+                                }.padding(8).font(.headline)
+                            }
+                            ForEach(visible.filter(plan.contains)) { row($0) }
+                        } else {
+                            ForEach(visible) { row($0) }
+                        }
+                    }.padding(.vertical, 4).padding(.horizontal, 2)
+                }
             }
         }.padding(20).background(Crayon.paper)
     }

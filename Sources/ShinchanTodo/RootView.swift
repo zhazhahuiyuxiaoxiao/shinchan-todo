@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var showDemo = false
     @State private var showSidebar = true
     @State private var showLearningRoutes = false
+    @State private var showAgent = AgentCatalog.available
     @State private var learningDirty = false
     @State private var discardMessage = "任务或学习设置尚未保存。继续会丢弃这些未保存的内容。"
     var body: some View {
@@ -32,14 +33,22 @@ struct RootView: View {
             if model.phase == .ready {
                 HSplitView {
                     if showSidebar {
-                        SidebarView(model: model, demo: demo, onReset: { showReset = true }, learningSelected: showLearningRoutes, onTaskView: { view in
-                            protectDraft { showLearningRoutes = false; model.query.view = view; model.query.status = .all }
-                        }, onLearning: { protectDraft { showLearningRoutes = true; model.closeEditor(); learningDirty = false } })
+                        SidebarView(model: model, demo: demo, onReset: { showReset = true }, learningSelected: showLearningRoutes, agentSelected: showAgent, onTaskView: { view in
+                            protectDraft { showAgent = false; showLearningRoutes = false; model.query.view = view; model.query.status = .all }
+                        }, onLearning: { protectDraft { showAgent = false; showLearningRoutes = true; model.closeEditor(); learningDirty = false } },
+                        onAgent: { protectDraft { showAgent = true; showLearningRoutes = false; model.closeEditor(); learningDirty = false } })
                             .frame(minWidth: 190, idealWidth: 215, maxWidth: 240)
                     }
-                    if showLearningRoutes {
+                    if showAgent {
+                        AgentStudyView(model: model, focus: focus, demo: demo) { task in
+                            protectDraft {
+                                showAgent = false
+                                _ = model.select(task, discardChanges: true)
+                            }
+                        }
+                    } else if showLearningRoutes {
                         LearningRoutesView(focus: focus, onTask: { task in
-                            protectDraft { showLearningRoutes = false; _ = model.select(task, discardChanges: true) }
+                            protectDraft { showAgent = false; showLearningRoutes = false; _ = model.select(task, discardChanges: true) }
                         })
                     } else {
                         TaskListView(model: model, focus: focus, onSelect: { task in protectDraft { _ = model.select(task, discardChanges: true) } })
@@ -98,7 +107,7 @@ struct RootView: View {
                     .keyboardShortcut("b", modifiers: [.command, .option])
                 Button { Task { await model.refresh() } } label: { Label("刷新", systemImage: "arrow.clockwise") }
                     .buttonStyle(CrayonButton(fill: Crayon.paper)).keyboardShortcut("r", modifiers: .command).disabled(model.busy)
-                Button { protectDraft { showLearningRoutes = false; _ = model.beginNew(discardChanges: true) } } label: { Label("新建任务", systemImage: "plus") }
+                Button { protectDraft { showAgent = false; showLearningRoutes = false; _ = model.beginNew(discardChanges: true) } } label: { Label("新建任务", systemImage: "plus") }
                     .buttonStyle(CrayonButton(fill: Crayon.red, foreground: .white)).keyboardShortcut("n", modifiers: .command).disabled(model.busy)
             }
         }.padding(.horizontal, 24).padding(.vertical, 10).background(Crayon.cream)
